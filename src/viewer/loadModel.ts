@@ -125,6 +125,7 @@ const createFileUrlMap = (
 ): { urlMap: Map<string, string>; revokeAll: () => void } => {
   const urlMap = new Map<string, string>();
   const urls: string[] = [];
+  let revoked = false;
 
   for (const file of files) {
     const objectUrl = URL.createObjectURL(file);
@@ -135,6 +136,8 @@ const createFileUrlMap = (
   return {
     urlMap,
     revokeAll: () => {
+      if (revoked) return;
+      revoked = true;
       for (const url of urls) {
         URL.revokeObjectURL(url);
       }
@@ -164,6 +167,18 @@ export const loadModelFromFiles = async (files: File[]): Promise<LoadedModelResu
 
   const manager = new THREE.LoadingManager();
   const missingResources = new Set<string>();
+  let pendingItems = 0;
+
+  manager.onStart = (_url, itemsLoaded, itemsTotal) => {
+    pendingItems = Math.max(0, itemsTotal - itemsLoaded);
+  };
+  manager.onProgress = (_url, itemsLoaded, itemsTotal) => {
+    pendingItems = Math.max(0, itemsTotal - itemsLoaded);
+  };
+  manager.onLoad = () => {
+    pendingItems = 0;
+    revokeAll();
+  };
 
   manager.setURLModifier((url) => {
     if (url.startsWith('blob:') || url.startsWith('data:')) {
@@ -260,7 +275,12 @@ export const loadModelFromFiles = async (files: File[]): Promise<LoadedModelResu
       stats,
       warnings,
     };
-  } finally {
+  } catch (err) {
     revokeAll();
+    throw err;
+  } finally {
+    if (pendingItems === 0) {
+      revokeAll();
+    }
   }
 };
