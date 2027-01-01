@@ -23,10 +23,12 @@ describe('viewerUtils', () => {
     expect(detectSupportedFormat('texture.png')).toBeNull();
   });
 
-  it('computes normalization scale safely', () => {
+  it('computes normalization scale safely across micro, huge, and degenerate dimensions', () => {
     expect(computeNormalizationScale({ x: 10, y: 20, z: 5 }, 2)).toBeCloseTo(0.1);
+    expect(computeNormalizationScale({ x: 0.002, y: 0.001, z: 0.0005 }, 2.4)).toBeCloseTo(1200);
+    expect(computeNormalizationScale({ x: 2400, y: 12, z: 8 }, 2.4)).toBeCloseTo(0.001);
     expect(computeNormalizationScale({ x: 0, y: 0, z: 0 }, 2)).toBe(1);
-    expect(computeNormalizationScale({ x: Number.NaN, y: 1, z: 1 }, 2)).toBeCloseTo(1);
+    expect(computeNormalizationScale({ x: Number.NaN, y: 1, z: 1 }, 2)).toBe(1);
   });
 
   it('formats counts and dimensions for the stats HUD', () => {

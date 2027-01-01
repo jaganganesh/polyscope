@@ -55,7 +55,7 @@ export const disposeObject3D = (root: THREE.Object3D): void => {
   });
 };
 
-const collectGeometryStats = (
+export const collectGeometryStats = (
   object: THREE.Object3D,
   fileName: string,
   format: SupportedFormat,
@@ -98,14 +98,16 @@ const collectGeometryStats = (
   };
 };
 
-const normalizeAndCenter = (root: THREE.Object3D): THREE.Vector3 => {
+export const normalizeAndCenter = (
+  root: THREE.Object3D,
+): { pivot: THREE.Object3D; rawSize: THREE.Vector3 } => {
   root.updateMatrixWorld(true);
   const rawBox = new THREE.Box3().setFromObject(root);
   const rawSize = new THREE.Vector3();
   const rawCenter = new THREE.Vector3();
 
   if (rawBox.isEmpty()) {
-    return rawSize;
+    return { pivot: root, rawSize };
   }
 
   rawBox.getSize(rawSize);
@@ -113,11 +115,13 @@ const normalizeAndCenter = (root: THREE.Object3D): THREE.Vector3 => {
 
   const scale = computeNormalizationScale(rawSize);
   const pivot = new THREE.Group();
-  root.position.set(-rawCenter.x, -rawBox.min.y, -rawCenter.z);
+  root.position.x -= rawCenter.x;
+  root.position.y -= rawBox.min.y;
+  root.position.z -= rawCenter.z;
   pivot.add(root);
   pivot.scale.setScalar(scale);
 
-  return rawSize;
+  return { pivot, rawSize };
 };
 
 const createFileUrlMap = (
@@ -145,10 +149,16 @@ const createFileUrlMap = (
   };
 };
 
-const resolveRelativeUrl = (rawUrl: string, urlMap: Map<string, string>): string | null => {
+export const resolveRelativeUrl = (rawUrl: string, urlMap: Map<string, string>): string | null => {
   const clean = rawUrl.split('?')[0]?.split('#')[0] ?? rawUrl;
-  const baseName = clean.split('/').pop()?.split('\\').pop()?.toLowerCase() ?? '';
-  return urlMap.get(baseName) ?? null;
+  const rawBaseName = clean.split('/').pop()?.split('\\').pop() ?? '';
+  let decoded = rawBaseName;
+  try {
+    decoded = decodeURIComponent(rawBaseName);
+  } catch {
+    // Keep raw name if percent-encoding is malformed
+  }
+  return urlMap.get(decoded.toLowerCase()) ?? urlMap.get(rawBaseName.toLowerCase()) ?? null;
 };
 
 export const loadModelFromFiles = async (files: File[]): Promise<LoadedModelResult> => {
@@ -156,12 +166,21 @@ export const loadModelFromFiles = async (files: File[]): Promise<LoadedModelResu
     throw new Error('No file selected.');
   }
 
-  const primaryFile = files.find((file) => detectSupportedFormat(file.name) !== null);
-  if (!primaryFile) {
+  let primaryFile: File | null = null;
+  let format: SupportedFormat | null = null;
+  for (const file of files) {
+    const detected = detectSupportedFormat(file.name);
+    if (detected !== null) {
+      primaryFile = file;
+      format = detected;
+      break;
+    }
+  }
+
+  if (!primaryFile || !format) {
     throw new Error('Unsupported format. Drop a .glb, .gltf, .obj, or .stl file.');
   }
 
-  const format = detectSupportedFormat(primaryFile.name)!;
   const warnings: string[] = [];
   const { urlMap, revokeAll } = createFileUrlMap(files);
 
@@ -246,8 +265,7 @@ export const loadModelFromFiles = async (files: File[]): Promise<LoadedModelResu
       loadedRoot = mesh;
     }
 
-    const rawSize = normalizeAndCenter(loadedRoot);
-    const wrappedPivot = loadedRoot.parent ?? loadedRoot;
+    const { pivot: wrappedPivot, rawSize } = normalizeAndCenter(loadedRoot);
 
     wrappedPivot.traverse((node) => {
       if (node instanceof THREE.Mesh) {

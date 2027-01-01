@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent } from 'react';
 import type { Object3D } from 'three';
 import {
@@ -21,7 +21,7 @@ import {
   type ModelStats,
   type RenderMode,
 } from './types/viewer';
-import { loadModelFromFiles } from './viewer/loadModel';
+import { disposeObject3D, loadModelFromFiles } from './viewer/loadModel';
 import { formatCount, formatDimensions, SUPPORTED_FILE_ACCEPT } from './viewer/viewerUtils';
 import './App.css';
 
@@ -38,24 +38,39 @@ export default function App() {
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
+  const loadRequestIdRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      loadRequestIdRef.current += 1;
+    };
+  }, []);
 
   const handleFiles = useCallback(async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
     if (files.length === 0) return;
 
+    const requestId = ++loadRequestIdRef.current;
     setIsLoading(true);
     setError(null);
     setWarnings([]);
 
     try {
       const result = await loadModelFromFiles(files);
+      if (requestId !== loadRequestIdRef.current) {
+        disposeObject3D(result.object);
+        return;
+      }
       setModel(result.object);
       setStats(result.stats);
       setWarnings(result.warnings);
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load 3D model.');
     } finally {
-      setIsLoading(false);
+      if (requestId === loadRequestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
