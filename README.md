@@ -1,4 +1,54 @@
-# React + TypeScript + Vite
+# Polyscope
+
+A lightweight, 100% client-side WebGL 3D model inspector built for quickly checking 3D print meshes and assets directly in the browser—no backend, no uploads, no accounts.
+
+**Live Demo:** [https://jaganganesh.github.io/polyscope/](https://jaganganesh.github.io/polyscope/)
+
+## Features
+
+- **Local-First Multi-Format Loading:** Drop `.glb`, `.gltf`, `.obj` (with `.mtl` and textures), or `.stl` files—or drag an entire folder straight onto the viewport.
+- **Inspection Render Modes:** Switch seamlessly between **Mesh**, **Edge** (`EdgesGeometry` crease overlay), and **Vertex** (strided point-cloud) passes.
+- **Lighting & Procedural Reflections:** Toggle **Studio**, **Daylight**, and **Moody** presets with dynamic shadow frustum fitting and procedural `RoomEnvironment` PMREM reflections.
+- **Non-Destructive PBR Material Overrides:** Preview **Clay**, **Plastic**, **Metal**, or custom base color, roughness, and metalness values in real time, then reset back to original textures anytime.
+- **Viewport Tools:** Smooth turntable rotation, bounding-box helper, toggleable reference grid, live geometry stats HUD (vertices, triangles, raw X × Y × Z dimensions), and one-click PNG snapshots.
+
+## Keyboard Shortcuts
+
+| Key             | Action                                          |
+| --------------- | ----------------------------------------------- |
+| `1` / `2` / `3` | Switch to **Mesh** / **Edge** / **Vertex** mode |
+| `R`             | Reset camera framing                            |
+| `Space`         | Toggle turntable auto-rotation                  |
+| `B`             | Toggle bounding box overlay                     |
+| `G`             | Toggle reference grid                           |
+| `M`             | Toggle PBR Material panel                       |
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+### Quality Gates
+
+```bash
+npm run format      # Format with Prettier
+npm run check       # Prettier check + Oxlint + TypeScript + Vitest
+npm run build       # Production Vite build
+```
+
+## Support & Sponsor
+
+Polyscope is free, open-source software with no ads, trackers, or paywalls. If it saves you time before slicing or inspecting 3D assets, consider supporting development on [GitHub Sponsors](https://github.com/sponsors/jaganganesh).
+
+## License & Policies
+
+Copyright (C) 2027 Jagan Ganesh.
+
+- **License:** See [LICENSE](./LICENSE)
+- **Privacy Policy:** See [PRIVACY.md](./PRIVACY.md)
+- **Terms of Use:** See [TERMS.md](./TERMS.md)# React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

@@ -390,7 +390,7 @@ export default function App() {
         {stats && (
           <aside
             aria-label="Loaded model statistics"
-            className="absolute bottom-3 left-3 max-w-xs rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 text-[11px] text-slate-300 backdrop-blur-xs"
+            className="absolute bottom-16 left-3 z-10 max-w-[calc(100%-1.5rem)] rounded-xl border border-slate-800 bg-slate-950/85 px-3.5 py-2.5 text-[11px] text-slate-300 backdrop-blur-xs sm:max-w-xs md:bottom-3"
           >
             <div className="flex items-center justify-between gap-3">
               <span className="truncate font-medium text-white" title={stats.fileName}>
@@ -412,7 +412,7 @@ export default function App() {
         <div
           role="toolbar"
           aria-label="Viewport inspection tools"
-          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1 text-xs backdrop-blur-xs"
+          className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1 text-xs backdrop-blur-xs"
         >
           <button
             type="button"
@@ -477,8 +477,8 @@ export default function App() {
         {/* Warnings & Errors */}
         {(error || warnings.length > 0) && (
           <div
-            className={`absolute right-3 flex max-w-sm flex-col gap-2 ${
-              isMaterialOpen ? 'bottom-3' : 'top-3'
+            className={`absolute right-3 z-10 flex max-w-sm flex-col gap-2 ${
+              isMaterialOpen ? 'bottom-16 md:bottom-3' : 'top-3'
             }`}
           >
             {error && (

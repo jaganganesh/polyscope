@@ -1,15 +1,27 @@
 {
   "name": "polyscope",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Client-side WebGL 3D model viewer and inspector for vertex, edge, mesh, lighting, and custom PBR material previews.",
   "author": "Jagan Ganesh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jaganganesh/polyscope.git"
+  },
+  "homepage": "https://jaganganesh.github.io/polyscope/",
+  "bugs": {
+    "url": "https://github.com/jaganganesh/polyscope/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/jaganganesh"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "lint": "oxlint src vite.config.ts vitest.config.ts",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{ts,json,md}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{ts,json,md}\"",
