@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { LightingPreset, RenderMode } from '../types/viewer';
+import type { LightingPreset, MaterialOverrideState, RenderMode } from '../types/viewer';
 import { disposeObject3D } from '../viewer/loadModel';
+import { applyMaterialOverride, cleanupMaterialOverride } from '../viewer/materialOverrides';
 import {
   applyRenderMode,
   computeCameraFraming,
@@ -20,6 +21,7 @@ interface ViewportProps {
   model: THREE.Object3D | null;
   renderMode: RenderMode;
   lighting: LightingPreset;
+  materialOverride: MaterialOverrideState;
   resetSignal: number;
 }
 
@@ -52,7 +54,13 @@ function frameCameraAndShadows(
   }
 }
 
-export function Viewport({ model, renderMode, lighting, resetSignal }: ViewportProps) {
+export function Viewport({
+  model,
+  renderMode,
+  lighting,
+  materialOverride,
+  resetSignal,
+}: ViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -191,6 +199,7 @@ export function Viewport({ model, renderMode, lighting, resetSignal }: ViewportP
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
 
       if (activeModelRef.current) {
+        cleanupMaterialOverride(activeModelRef.current);
         removeOverlays(activeModelRef.current, EDGE_OVERLAY_NAME);
         removeOverlays(activeModelRef.current, VERTEX_OVERLAY_NAME);
         scene.remove(activeModelRef.current);
@@ -232,6 +241,7 @@ export function Viewport({ model, renderMode, lighting, resetSignal }: ViewportP
     if (!scene || !camera || !controls) return;
 
     if (activeModelRef.current && activeModelRef.current !== model) {
+      cleanupMaterialOverride(activeModelRef.current);
       removeOverlays(activeModelRef.current, EDGE_OVERLAY_NAME);
       removeOverlays(activeModelRef.current, VERTEX_OVERLAY_NAME);
       scene.remove(activeModelRef.current);
@@ -251,8 +261,14 @@ export function Viewport({ model, renderMode, lighting, resetSignal }: ViewportP
   useEffect(() => {
     const activeModel = activeModelRef.current;
     if (!activeModel) return;
+    applyMaterialOverride(activeModel, materialOverride);
+  }, [materialOverride, model]);
+
+  useEffect(() => {
+    const activeModel = activeModelRef.current;
+    if (!activeModel) return;
     applyRenderMode(activeModel, renderMode);
-  }, [renderMode, model]);
+  }, [renderMode, materialOverride.enabled, model]);
 
   useEffect(() => {
     const lights = lightsRef.current;

@@ -8,19 +8,24 @@ import {
   Heart,
   Layers,
   Loader2,
+  Palette,
   RotateCcw,
   Sun,
   Upload,
   X,
 } from 'lucide-react';
+import { MaterialPanel } from './components/MaterialPanel';
 import { Viewport } from './components/Viewport';
 import {
+  DEFAULT_MATERIAL_OVERRIDE,
   LIGHTING_PRESETS,
   RENDER_MODES,
   type LightingPreset,
+  type MaterialOverrideState,
   type ModelStats,
   type RenderMode,
 } from './types/viewer';
+import { extractFilesFromDataTransfer } from './viewer/fileDrop';
 import { disposeObject3D, loadModelFromFiles } from './viewer/loadModel';
 import { formatCount, formatDimensions, SUPPORTED_FILE_ACCEPT } from './viewer/viewerUtils';
 import './App.css';
@@ -28,6 +33,9 @@ import './App.css';
 export default function App() {
   const [renderMode, setRenderMode] = useState<RenderMode>('mesh');
   const [lighting, setLighting] = useState<LightingPreset>('studio');
+  const [materialOverride, setMaterialOverride] =
+    useState<MaterialOverrideState>(DEFAULT_MATERIAL_OVERRIDE);
+  const [isMaterialOpen, setIsMaterialOpen] = useState(false);
   const [model, setModel] = useState<Object3D | null>(null);
   const [stats, setStats] = useState<ModelStats | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -103,9 +111,21 @@ export default function App() {
     event.preventDefault();
     dragDepthRef.current = 0;
     setIsDragging(false);
-    if (event.dataTransfer.files.length > 0) {
-      void handleFiles(event.dataTransfer.files);
-    }
+
+    const dropRequestId = ++loadRequestIdRef.current;
+    void extractFilesFromDataTransfer(event.dataTransfer)
+      .then((files) => {
+        if (dropRequestId !== loadRequestIdRef.current) return;
+        if (files.length > 0) {
+          void handleFiles(files);
+        } else {
+          setError('No supported 3D files found in the dropped item.');
+        }
+      })
+      .catch(() => {
+        if (dropRequestId !== loadRequestIdRef.current) return;
+        setError('Failed to read dropped files.');
+      });
   };
 
   return (
@@ -200,6 +220,24 @@ export default function App() {
             ))}
           </div>
 
+          {/* Material Popover Trigger */}
+          <button
+            type="button"
+            aria-expanded={isMaterialOpen}
+            onClick={() => setIsMaterialOpen((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+              isMaterialOpen || materialOverride.enabled
+                ? 'border-indigo-500/70 bg-indigo-600/20 text-white'
+                : 'border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white'
+            }`}
+          >
+            <Palette className="h-3.5 w-3.5 text-indigo-400" />
+            Material
+            {materialOverride.enabled && (
+              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400" />
+            )}
+          </button>
+
           <a
             href="https://github.com/sponsors/jaganganesh"
             target="_blank"
@@ -224,8 +262,18 @@ export default function App() {
           model={model}
           renderMode={renderMode}
           lighting={lighting}
+          materialOverride={materialOverride}
           resetSignal={resetSignal}
         />
+
+        {/* PBR Material Panel */}
+        {isMaterialOpen && (
+          <MaterialPanel
+            value={materialOverride}
+            onChange={setMaterialOverride}
+            onClose={() => setIsMaterialOpen(false)}
+          />
+        )}
 
         {/* Empty-state Drop Zone */}
         {!model && !isLoading && (
@@ -238,7 +286,7 @@ export default function App() {
               <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
                 <Upload className="h-6 w-6" />
               </div>
-              <h2 className="text-base font-semibold text-white">Drop a 3D model to inspect</h2>
+              <h2 className="text-base font-semibold text-white">Drop a 3D model or folder</h2>
               <p className="mt-1.5 text-xs text-slate-400">
                 Supports <code className="text-slate-200">.glb</code>,{' '}
                 <code className="text-slate-200">.gltf</code>,{' '}
@@ -247,7 +295,7 @@ export default function App() {
                 browser.
               </p>
               <p className="mt-4 font-mono text-[11px] text-slate-500">
-                Click or drag & drop to open
+                Click or drag & drop files / folders to open
               </p>
             </button>
           </div>
@@ -296,7 +344,11 @@ export default function App() {
 
         {/* Warnings & Errors */}
         {(error || warnings.length > 0) && (
-          <div className="absolute right-3 top-3 flex max-w-sm flex-col gap-2">
+          <div
+            className={`absolute right-3 flex max-w-sm flex-col gap-2 ${
+              isMaterialOpen ? 'bottom-3' : 'top-3'
+            }`}
+          >
             {error && (
               <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/90 px-3 py-2 text-xs text-rose-100 backdrop-blur-xs">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
