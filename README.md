@@ -48,7 +48,9 @@ Copyright (C) 2027 Jagan Ganesh.
 
 - **License:** See [LICENSE](./LICENSE)
 - **Privacy Policy:** See [PRIVACY.md](./PRIVACY.md)
-- **Terms of Use:** See [TERMS.md](./TERMS.md)# React + TypeScript + Vite
+- **Terms of Use:** See [TERMS.md](./TERMS.md)
+
+# React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
