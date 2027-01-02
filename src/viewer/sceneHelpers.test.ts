@@ -4,7 +4,9 @@ import {
   applyRenderMode,
   buildVertexGeometry,
   computeCameraFraming,
+  createBoundingBoxHelper,
   DEFAULT_CAMERA_POS,
+  disposeBoundingBoxHelper,
   EDGE_OVERLAY_NAME,
   LIGHTING_CONFIGS,
   removeOverlays,
@@ -46,6 +48,25 @@ describe('sceneHelpers', () => {
 
     const invalidFovPlan = computeCameraFraming(microPart, 0);
     expect(Number.isFinite(invalidFovPlan.position.length())).toBe(true);
+  });
+
+  it('creates and disposes a Box3Helper cleanly while returning null for empty groups', () => {
+    expect(createBoundingBoxHelper(new THREE.Group())).toBeNull();
+
+    const scene = new THREE.Scene();
+    const mesh = createBoxMesh(2, 4, 2);
+    const helper = createBoundingBoxHelper(mesh);
+    expect(helper).toBeInstanceOf(THREE.Box3Helper);
+
+    if (helper) {
+      scene.add(helper);
+      const disposeSpy = vi.spyOn(helper, 'dispose');
+      disposeBoundingBoxHelper(helper);
+      expect(scene.children).not.toContain(helper);
+      expect(disposeSpy).toHaveBeenCalledTimes(1);
+    }
+
+    disposeBoundingBoxHelper(null);
   });
 
   it('returns source geometry when below vertex cap and samples when above cap', () => {

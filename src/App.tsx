@@ -4,12 +4,16 @@ import type { Object3D } from 'three';
 import {
   AlertTriangle,
   Box,
+  Camera,
   FolderOpen,
+  Grid3x3,
   Heart,
   Layers,
   Loader2,
   Palette,
+  RefreshCw,
   RotateCcw,
+  Scan,
   Sun,
   Upload,
   X,
@@ -27,6 +31,7 @@ import {
 } from './types/viewer';
 import { extractFilesFromDataTransfer } from './viewer/fileDrop';
 import { disposeObject3D, loadModelFromFiles } from './viewer/loadModel';
+import { buildSnapshotFileName, resolveViewportShortcut } from './viewer/shortcuts';
 import { formatCount, formatDimensions, SUPPORTED_FILE_ACCEPT } from './viewer/viewerUtils';
 import './App.css';
 
@@ -36,6 +41,9 @@ export default function App() {
   const [materialOverride, setMaterialOverride] =
     useState<MaterialOverrideState>(DEFAULT_MATERIAL_OVERRIDE);
   const [isMaterialOpen, setIsMaterialOpen] = useState(false);
+  const [turntable, setTurntable] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
+  const [showBoundingBox, setShowBoundingBox] = useState(false);
   const [model, setModel] = useState<Object3D | null>(null);
   const [stats, setStats] = useState<ModelStats | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -43,16 +51,67 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [resetSignal, setResetSignal] = useState(0);
+  const [snapshotSignal, setSnapshotSignal] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
   const loadRequestIdRef = useRef(0);
+  const hasModelRef = useRef(false);
+
+  useEffect(() => {
+    hasModelRef.current = model !== null;
+  }, [model]);
 
   useEffect(() => {
     return () => {
       loadRequestIdRef.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const action = resolveViewportShortcut({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        target: event.target as HTMLElement | null,
+      });
+      if (!action) return;
+
+      if (action.type === 'toggleTurntable') {
+        event.preventDefault();
+        setTurntable((prev) => !prev);
+      } else if (action.type === 'renderMode') {
+        setRenderMode(action.mode);
+      } else if (action.type === 'resetCamera') {
+        setResetSignal((prev) => prev + 1);
+      } else if (action.type === 'toggleBoundingBox') {
+        if (!hasModelRef.current) return;
+        setShowBoundingBox((prev) => !prev);
+      } else if (action.type === 'toggleGrid') {
+        setShowGrid((prev) => !prev);
+      } else if (action.type === 'toggleMaterialPanel') {
+        setIsMaterialOpen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleSnapshotCapture = useCallback(
+    (dataUrl: string) => {
+      if (!dataUrl) return;
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = buildSnapshotFileName(stats?.fileName);
+      link.click();
+    },
+    [stats?.fileName],
+  );
 
   const handleFiles = useCallback(async (fileList: FileList | File[]) => {
     const files = Array.from(fileList);
@@ -164,7 +223,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setResetSignal((prev) => prev + 1)}
-            title="Reset camera view"
+            title="Reset camera view (R)"
             aria-label="Reset camera view"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition hover:border-slate-700 hover:text-white"
           >
@@ -179,10 +238,11 @@ export default function App() {
             className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-0.5"
           >
             <Layers className="mx-2 h-3.5 w-3.5 text-slate-400" />
-            {RENDER_MODES.map((mode) => (
+            {RENDER_MODES.map((mode, idx) => (
               <button
                 key={mode.id}
                 type="button"
+                title={`${mode.label} (${idx + 1})`}
                 aria-pressed={renderMode === mode.id}
                 onClick={() => setRenderMode(mode.id)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
@@ -223,6 +283,7 @@ export default function App() {
           {/* Material Popover Trigger */}
           <button
             type="button"
+            title="Toggle PBR material panel (M)"
             aria-expanded={isMaterialOpen}
             onClick={() => setIsMaterialOpen((prev) => !prev)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
@@ -263,7 +324,12 @@ export default function App() {
           renderMode={renderMode}
           lighting={lighting}
           materialOverride={materialOverride}
+          turntable={turntable}
+          showGrid={showGrid}
+          showBoundingBox={showBoundingBox}
           resetSignal={resetSignal}
+          snapshotSignal={snapshotSignal}
+          onSnapshotCapture={handleSnapshotCapture}
         />
 
         {/* PBR Material Panel */}
@@ -341,6 +407,72 @@ export default function App() {
             </div>
           </aside>
         )}
+
+        {/* Floating Viewport Inspector Bar */}
+        <div
+          role="toolbar"
+          aria-label="Viewport inspection tools"
+          className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/85 p-1 text-xs backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            title="Toggle turntable rotation (Space)"
+            aria-pressed={turntable}
+            onClick={() => setTurntable((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
+              turntable
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${turntable ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Turntable</span>
+          </button>
+
+          <button
+            type="button"
+            title="Toggle bounding box (B)"
+            aria-pressed={showBoundingBox}
+            disabled={!model}
+            onClick={() => setShowBoundingBox((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              showBoundingBox && model
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Scan className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Bounds</span>
+          </button>
+
+          <button
+            type="button"
+            title="Toggle reference grid (G)"
+            aria-pressed={showGrid}
+            onClick={() => setShowGrid((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium transition ${
+              showGrid
+                ? 'bg-slate-700 text-white'
+                : 'text-slate-400 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <Grid3x3 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Grid</span>
+          </button>
+
+          <div className="mx-0.5 h-4 w-px bg-slate-800" />
+
+          <button
+            type="button"
+            title="Download PNG snapshot"
+            disabled={!model}
+            onClick={() => setSnapshotSignal((prev) => prev + 1)}
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-medium text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Snapshot</span>
+          </button>
+        </div>
 
         {/* Warnings & Errors */}
         {(error || warnings.length > 0) && (

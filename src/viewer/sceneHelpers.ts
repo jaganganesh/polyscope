@@ -155,6 +155,24 @@ export const disposeMaterial = (material: THREE.Material | THREE.Material[]): vo
   }
 };
 
+export const createBoundingBoxHelper = (
+  object: THREE.Object3D,
+  color = 0x38bdf8,
+): THREE.Box3Helper | null => {
+  object.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(object);
+  if (box.isEmpty()) {
+    return null;
+  }
+  return new THREE.Box3Helper(box, color);
+};
+
+export const disposeBoundingBoxHelper = (helper: THREE.Box3Helper | null): void => {
+  if (!helper) return;
+  helper.parent?.remove(helper);
+  helper.dispose();
+};
+
 export const removeOverlays = (root: THREE.Object3D, overlayName: string): void => {
   const targets: THREE.Object3D[] = [];
   root.traverse((node) => {

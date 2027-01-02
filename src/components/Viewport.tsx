@@ -8,8 +8,10 @@ import { applyMaterialOverride, cleanupMaterialOverride } from '../viewer/materi
 import {
   applyRenderMode,
   computeCameraFraming,
+  createBoundingBoxHelper,
   DEFAULT_CAMERA_POS,
   DEFAULT_TARGET,
+  disposeBoundingBoxHelper,
   disposeMaterial,
   EDGE_OVERLAY_NAME,
   LIGHTING_CONFIGS,
@@ -22,7 +24,12 @@ interface ViewportProps {
   renderMode: RenderMode;
   lighting: LightingPreset;
   materialOverride: MaterialOverrideState;
+  turntable: boolean;
+  showGrid: boolean;
+  showBoundingBox: boolean;
   resetSignal: number;
+  snapshotSignal: number;
+  onSnapshotCapture?: (dataUrl: string) => void;
 }
 
 function frameCameraAndShadows(
@@ -59,7 +66,12 @@ export function Viewport({
   renderMode,
   lighting,
   materialOverride,
+  turntable,
+  showGrid,
+  showBoundingBox,
   resetSignal,
+  snapshotSignal,
+  onSnapshotCapture,
 }: ViewportProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -68,13 +80,28 @@ export function Viewport({
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const activeModelRef = useRef<THREE.Object3D | null>(null);
   const gridRef = useRef<THREE.GridHelper | null>(null);
+  const bboxHelperRef = useRef<THREE.Box3Helper | null>(null);
   const groundMatRef = useRef<THREE.ShadowMaterial | null>(null);
+  const isContextLostRef = useRef(false);
+  const showGridRef = useRef(showGrid);
+  const onSnapshotCaptureRef = useRef(onSnapshotCapture);
   const lightsRef = useRef<{
     ambient: THREE.AmbientLight;
     key: THREE.DirectionalLight;
     fill: THREE.DirectionalLight;
     hemi: THREE.HemisphereLight;
   } | null>(null);
+
+  useEffect(() => {
+    onSnapshotCaptureRef.current = onSnapshotCapture;
+  }, [onSnapshotCapture]);
+
+  useEffect(() => {
+    showGridRef.current = showGrid;
+    if (gridRef.current) {
+      gridRef.current.visible = showGrid;
+    }
+  }, [showGrid]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -118,6 +145,7 @@ export function Viewport({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
+    controls.autoRotateSpeed = 1.6;
     controls.minDistance = 0.2;
     controls.maxDistance = 80;
     controls.target.copy(DEFAULT_TARGET);
@@ -152,10 +180,10 @@ export function Viewport({
     groundMatRef.current = groundMat;
 
     let rafId = 0;
-    let isContextLost = false;
+    isContextLostRef.current = false;
 
     const animate = () => {
-      if (isContextLost) return;
+      if (isContextLostRef.current) return;
       rafId = window.requestAnimationFrame(animate);
       controls.update();
       renderer.render(scene, camera);
@@ -163,12 +191,12 @@ export function Viewport({
 
     const handleContextLost = (event: Event) => {
       event.preventDefault();
-      isContextLost = true;
+      isContextLostRef.current = true;
       window.cancelAnimationFrame(rafId);
     };
 
     const handleContextRestored = () => {
-      isContextLost = false;
+      isContextLostRef.current = false;
       animate();
     };
 
@@ -192,11 +220,14 @@ export function Viewport({
     animate();
 
     return () => {
-      isContextLost = true;
+      isContextLostRef.current = true;
       window.cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
+
+      disposeBoundingBoxHelper(bboxHelperRef.current);
+      bboxHelperRef.current = null;
 
       if (activeModelRef.current) {
         cleanupMaterialOverride(activeModelRef.current);
@@ -240,6 +271,9 @@ export function Viewport({
     const keyLight = lightsRef.current?.key ?? null;
     if (!scene || !camera || !controls) return;
 
+    disposeBoundingBoxHelper(bboxHelperRef.current);
+    bboxHelperRef.current = null;
+
     if (activeModelRef.current && activeModelRef.current !== model) {
       cleanupMaterialOverride(activeModelRef.current);
       removeOverlays(activeModelRef.current, EDGE_OVERLAY_NAME);
@@ -257,6 +291,34 @@ export function Viewport({
       frameCameraAndShadows(camera, controls, keyLight, null);
     }
   }, [model]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const activeModel = activeModelRef.current;
+    if (!scene || !activeModel) return;
+
+    if (!showBoundingBox) {
+      if (bboxHelperRef.current) {
+        bboxHelperRef.current.visible = false;
+      }
+      return;
+    }
+
+    if (!bboxHelperRef.current) {
+      const helper = createBoundingBoxHelper(activeModel);
+      if (!helper) return;
+      scene.add(helper);
+      bboxHelperRef.current = helper;
+    } else {
+      bboxHelperRef.current.visible = true;
+    }
+  }, [showBoundingBox, model]);
+
+  useEffect(() => {
+    if (controlsRef.current) {
+      controlsRef.current.autoRotate = turntable;
+    }
+  }, [turntable]);
 
   useEffect(() => {
     const activeModel = activeModelRef.current;
@@ -313,6 +375,7 @@ export function Viewport({
     }
     const nextGrid = new THREE.GridHelper(10, 20, cfg.gridMajor, cfg.gridMinor);
     nextGrid.position.y = 0;
+    nextGrid.visible = showGridRef.current;
     scene.add(nextGrid);
     gridRef.current = nextGrid;
   }, [lighting]);
@@ -325,6 +388,24 @@ export function Viewport({
     if (!camera || !controls) return;
     frameCameraAndShadows(camera, controls, keyLight, activeModelRef.current);
   }, [resetSignal]);
+
+  useEffect(() => {
+    if (snapshotSignal === 0 || isContextLostRef.current) return;
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    const onCapture = onSnapshotCaptureRef.current;
+    if (!renderer || !scene || !camera || !controls || !onCapture) return;
+
+    try {
+      controls.update();
+      renderer.render(scene, camera);
+      onCapture(renderer.domElement.toDataURL('image/png'));
+    } catch {
+      // Ignore snapshot failures when canvas export is blocked or context is unavailable
+    }
+  }, [snapshotSignal]);
 
   return <div ref={containerRef} className="h-full w-full" />;
 }
